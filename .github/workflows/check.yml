@@ -18,7 +18,16 @@ jobs:
           docker compose run --rm api eval
       - name: Query the API
         run: |
-          docker compose up -d --no-build api
+          docker compose up -d --build api watcher
+          curl --retry 45 --retry-all-errors --retry-delay 2 -fsS http://localhost:8000/openapi.json -o /dev/null
           curl --retry 30 --retry-connrefused --retry-delay 2 -fsS 'http://localhost:8000/search?q=failed%20quiz' | jq -e '.sources[0].source == "assessment.md" and (.answer | contains("24 hours"))'
+      - name: Confirm the watcher replaces an outdated rule
+        run: |
+          sed -i 's/24 hours/12 hours/' docs/assessment.md
+          for i in {1..30}; do
+            if curl -fsS 'http://localhost:8000/search?q=failed%20quiz' | jq -e '.answer | contains("12 hours")' ; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - if: failure()
         run: docker compose logs --tail 40
