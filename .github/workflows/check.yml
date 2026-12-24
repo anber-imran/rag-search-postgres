@@ -1,0 +1,24 @@
+name: Retrieval checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker compose build api
+      - name: Test SQL and document revisions
+        run: |
+          docker compose run --rm --entrypoint python -e TEST_DATABASE_URL=postgresql://demo:demo@db:5432/search api -m unittest -v
+      - name: Index samples and evaluate the embedding model
+        run: |
+          docker compose run --rm api sync
+          docker compose run --rm api eval
+      - name: Query the API
+        run: |
+          docker compose up -d --no-build api
+          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS 'http://localhost:8000/search?q=failed%20quiz' | jq -e '.sources[0].source == "assessment.md" and (.answer | contains("24 hours"))'
+      - if: failure()
+        run: docker compose logs --tail 40
