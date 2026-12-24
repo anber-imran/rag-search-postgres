@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Course search · PostgreSQL</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f8f7f3;color:#1e302b;margin:0;font:16px/1.55 system-ui}
+main{max-width:850px;margin:auto;padding:4vh 5%}
+header,form{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header{border-bottom:1px solid #d6d7cb;padding-bottom:20px}
+small,a{font:13px monospace;color:#446054}h1{font:normal clamp(38px,6vw,62px)/1.12 Georgia;margin:9vh 0 26px}
+form,article{background:white;border:1px solid #d6d7cb;padding:10px;border-radius:14px}
+input,button{font:inherit;border:0;background:transparent;padding:12px;min-width:0}
+input{flex:1}button{cursor:pointer;background:#165747;color:white;border-radius:8px}
+nav button{background:#e8ece2;color:#2a5144;font-size:14px;padding:6px 12px;margin:12px 4px 0 0}
+section{margin:28px 0;padding:22px;background:#e2eee5;border-radius:14px;white-space:pre-wrap}
+article{padding:20px;margin:12px 0;overflow-wrap:anywhere}h2{font-size:18px}
+</style>
+<main><header><b>Course library</b><a href="/docs">API reference ↗</a></header>
+<h1>Ask the course handbook</h1>
+<form><input aria-label="Question" required maxlength="500" placeholder="When can I retake a quiz?"><button>Search</button></form>
+<nav><button>Failed quiz</button><button>Course certificate</button><button>Offline videos</button></nav>
+<section role="status">Search the sample lessons or add your own files to the docs folder.</section>
+<div id="sources"></div></main>
+<script>
+const form=document.querySelector('form'), input=form.querySelector('input')
+const statusBox=document.querySelector('section'), sources=document.getElementById('sources')
+let current=0
+for(const button of document.querySelectorAll('nav button')){
+  button.onclick=()=>{input.value=button.textContent;form.requestSubmit()}
+}
+form.onsubmit=async event=>{
+  event.preventDefault()
+  const id=++current
+  statusBox.textContent='Searching the latest index…'
+  sources.replaceChildren()
+  try{
+    const response=await fetch('/search?q='+encodeURIComponent(input.value))
+    if(!response.ok) throw Error()
+    const result=await response.json()
+    if(id!==current) return
+    statusBox.textContent=result.answer
+    if(result.sources.length) sources.append(Object.assign(document.createElement('h2'),{textContent:'Supporting passages'}))
+    result.sources.forEach((hit,i)=>{
+      const card=document.createElement('article')
+      for(const [tag,label] of [['b','['+(i+1)+'] '+hit.source+' · p. '+hit.page+' · chunk '+hit.chunk],
+        ['p',hit.text],['small','Keyword rank '+(hit.lexical||'—')+'   /   Vector rank '+(hit.semantic||'—')]]){
+        card.append(Object.assign(document.createElement(tag),{textContent:label}))
+      }
+      sources.append(card)
+    })
+  }catch{if(id===current) statusBox.textContent='Search failed. Check the API logs and try again.'}
+}
+</script></html>
